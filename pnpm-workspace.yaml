@@ -1,3 +1,11 @@
 allowBuilds:
   better-sqlite3: true
   unrs-resolver: true
+overrides:
+  cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
+  minimatch@>=7.0.0 <11.0.1: ^11.0.1
+  minimatch@>=7.4.0 <=11.0.7: ^11.0.8
+  next@<=15.5.28: ^15.5.29
+  postcss@<=8.5.22: ^8.5.23
+  source-map-js@>=1.0.0 <1.2.2: ^1.2.2
+  zod@<4.6.6: ^4.6.6
