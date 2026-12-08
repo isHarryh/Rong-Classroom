@@ -8,6 +8,7 @@ export type CreditCelebrationEvent = {
   amount: number;
   count: number;
   label?: string;
+  sub?: string;
   origin?: { x: number; y: number };
 };
 
@@ -52,7 +53,7 @@ export function CreditCelebration({ event }: { event?: CreditCelebrationEvent })
         </span>
         <span className="score-pop-sub">
           {event.label ? `${event.label} · ` : ""}
-          {event.count} 名学生
+          {event.sub ?? `${event.count} 名学生`}
         </span>
       </div>
     </div>

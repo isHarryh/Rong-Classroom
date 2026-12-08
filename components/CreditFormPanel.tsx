@@ -1,14 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Button, ConfigProvider, Slider } from "antd";
+import { Button, ConfigProvider, Slider, Switch } from "antd";
 import { Minus, Plus, X } from "lucide-react";
 import { useMessage } from "@/lib/client";
-import type { CreditValues, ReasonStage } from "@/lib/types";
+import type { CreditScope, CreditValues, ReasonStage } from "@/lib/types";
+
+// Discrete amounts offered by the slider, laid out at equal spacing so that
+// every stop is equally reachable even though the gaps grow towards 100.
+const AMOUNT_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 40, 50, 100];
+const STEP_MARKS: Record<number, string> = { 0: "1", 9: "10", [AMOUNT_STEPS.length - 1]: "100" };
 
 export function CreditFormPanel({
   direction,
   amount,
+  groupName,
   onAmountChange,
   stages,
   onActivity,
@@ -17,13 +23,15 @@ export function CreditFormPanel({
 }: {
   direction: 1 | -1;
   amount: number;
+  groupName?: string;
   onAmountChange: (value: number) => void;
   stages: ReasonStage[];
   onActivity: () => void;
   onCancel: () => void;
-  onOk: (values: CreditValues, origin?: { x: number; y: number }) => void;
+  onOk: (values: CreditValues, origin?: { x: number; y: number }, scope?: CreditScope) => void;
 }) {
   const { message } = useMessage();
+  const [scope, setScope] = useState<CreditScope>("group");
   const [topId, setTopId] = useState<string>();
   const [reasonId, setReasonId] = useState<string>();
   const [shake, setShake] = useState<{ target: "top" | "child"; key: number }>();
@@ -41,16 +49,32 @@ export function CreditFormPanel({
           {amount} 分
         </b>
       </div>
+      {groupName && (
+        <div className="credit-scope-row">
+          <span className="muted">作用对象</span>
+          <Switch
+            size="small"
+            checked={scope === "group"}
+            checkedChildren="共同货币"
+            unCheckedChildren="个人货币"
+            onChange={checked => {
+              onActivity();
+              setScope(checked ? "group" : "students");
+            }}
+          />
+        </div>
+      )}
       <ConfigProvider theme={{ token: { colorPrimary: direction > 0 ? "#176b5d" : "#bb4d4d" } }}>
         <Slider
-          min={1}
-          max={10}
+          min={0}
+          max={AMOUNT_STEPS.length - 1}
           step={1}
-          marks={{ 1: "1", 10: "10" }}
-          value={amount}
-          onChange={value => {
+          marks={STEP_MARKS}
+          tooltip={{ placement: "bottom", formatter: index => `${AMOUNT_STEPS[index ?? 0]} 分` }}
+          value={Math.max(0, AMOUNT_STEPS.indexOf(amount))}
+          onChange={index => {
             onActivity();
-            onAmountChange(value);
+            onAmountChange(AMOUNT_STEPS[index]);
           }}
         />
       </ConfigProvider>
@@ -130,6 +154,7 @@ export function CreditFormPanel({
                 x: (rect.left + rect.width / 2) / window.innerWidth,
                 y: (rect.top + rect.height / 2) / window.innerHeight,
               },
+              scope,
             );
           }}
         >

@@ -71,6 +71,8 @@ button, input, select, textarea { font: inherit; }
 .group-block { margin-bottom: 20px; }
 .group-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; padding-bottom: 9px; border-bottom: 1px solid var(--line); }
 .group-header strong { color: var(--green); }
+.group-currency { display: flex; gap: 14px; margin: -2px 0 10px; color: var(--muted); font-size: 13px; }
+.group-currency b { font-weight: 600; }
 .student-chips { display: flex; flex-wrap: wrap; gap: 9px; }
 .student-chip { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 9px 13px; border: 1px solid #dce8e3; border-radius: 7px; background: #fff; cursor: pointer; transition: .15s; }
 .student-chip:hover { border-color: var(--green); }
@@ -95,6 +97,7 @@ button, input, select, textarea { font: inherit; }
 .credit-label { margin-bottom: 8px; font-size: 14px; font-weight: 500; }
 .credit-amount-row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
 .credit-amount { font-size: 26px; font-weight: 700; line-height: 1.2; }
+.credit-scope-row { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 6px; }
 .reason-picker { max-height: 300px; overflow-x: hidden; overflow-y: auto; display: grid; gap: 8px; }
 .reason-group-name { display: block; margin-bottom: 5px; color: var(--muted); font-size: 12px; }
 .reason-group-options { display: flex; flex-wrap: wrap; gap: 6px; }

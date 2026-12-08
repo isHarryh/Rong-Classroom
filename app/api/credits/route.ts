@@ -9,6 +9,7 @@ export const POST = route(async (request: Request) => {
   const body = await readJson<{
     classId?: string;
     studentIds?: string[];
+    groupId?: string;
     reasonId?: string;
     delta?: number;
   }>(request);
@@ -16,10 +17,11 @@ export const POST = route(async (request: Request) => {
   if (!classId || (session.kind === "admin" && !canAccessClass(session, classId)))
     return jsonError("班级不存在或无权访问", 404);
   const studentIds = Array.isArray(body.studentIds) ? [...new Set(body.studentIds.map(String).filter(Boolean))] : [];
+  const groupId = body.groupId ? String(body.groupId) : undefined;
   const delta = Number(body.delta);
-  if (!studentIds.length) return jsonError("尚未选择学生");
+  if (!studentIds.length && !groupId) return jsonError("尚未选择学生");
   if (studentIds.length > 500) return jsonError("单次操作学生数量过多");
-  if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 10) return jsonError("分值必须为 1 至 10 的整数");
+  if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 100) return jsonError("分值必须为 1 至 100 的整数");
   if (!body.reasonId) return jsonError("请选择加减分原因");
   const db = getDb();
   const reason = db.prepare("SELECT id, name, status FROM credit_reasons WHERE id = ?").get(String(body.reasonId)) as
@@ -27,6 +29,18 @@ export const POST = route(async (request: Request) => {
   if (!reason || reason.status !== 1) return jsonError("加减分原因不可用");
   const clientId = session.kind === "client" ? session.sub : null;
   const now = Date.now();
+  if (groupId) {
+    const group = db
+      .prepare("SELECT id FROM groups_table WHERE id = ? AND class_id = ? AND status = 1")
+      .get(groupId, classId);
+    if (!group) return jsonError("组别不存在或已停用", 404);
+    db.prepare(
+      "INSERT INTO group_credit_records (id, group_id, reason_id, reason_name, delta, client_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).run(crypto.randomUUID(), groupId, reason.id, reason.name, delta, clientId, now);
+    const response = NextResponse.json({ count: 1 });
+    if (session.kind === "client") setUnlockCookie(response, await createUnlockToken(session));
+    return response;
+  }
   const insert = db.prepare(
     "INSERT INTO credit_records (id, student_id, reason_id, reason_name, group_name, delta, client_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
   );

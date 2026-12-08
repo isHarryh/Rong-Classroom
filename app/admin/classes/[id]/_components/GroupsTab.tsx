@@ -4,10 +4,20 @@ import { Button, Table } from "antd";
 import { ArrowDown, ArrowUp, Edit3, LayoutGrid, Plus } from "lucide-react";
 import { StatusTag } from "@/components/StatusTag";
 import { DeletedToggle, StatusActions } from "@/components/StatusActions";
-import type { GroupItem } from "@/lib/types";
+import type { GroupItem, Student } from "@/lib/types";
+
+function Amount({ value }: { value: number }) {
+  return (
+    <span className={value > 0 ? "balance-positive" : value < 0 ? "balance-negative" : "muted"}>
+      {value > 0 ? "+" : ""}
+      {value}
+    </span>
+  );
+}
 
 export function GroupsTab({
   groups,
+  students,
   groupModal,
   showDeleted,
   setShowDeleted,
@@ -15,6 +25,7 @@ export function GroupsTab({
   onGroupAction,
 }: {
   groups: GroupItem[];
+  students: Student[];
   groupModal: {
     editing: GroupItem | undefined;
     form: { submit: () => void };
@@ -25,6 +36,11 @@ export function GroupsTab({
   onOpenGrouping: () => void;
   onGroupAction: (groupId: string, action: string, extra?: Record<string, unknown>) => void;
 }) {
+  const memberTotals = new Map<string, number>();
+  for (const student of students) {
+    if (student.status !== 1 || !student.groupId) continue;
+    memberTotals.set(student.groupId, (memberTotals.get(student.groupId) ?? 0) + student.balance);
+  }
   return (
     <>
       <div className="data-toolbar">
@@ -44,6 +60,22 @@ export function GroupsTab({
             title: "组名",
             dataIndex: "name",
             render: value => <b>{value}</b>,
+          },
+          {
+            title: "共同货币",
+            dataIndex: "common",
+            align: "right",
+            render: value => <Amount value={value} />,
+          },
+          {
+            title: "组员合计",
+            align: "right",
+            render: (_, item) => <Amount value={memberTotals.get(item.id) ?? 0} />,
+          },
+          {
+            title: "小组总计",
+            align: "right",
+            render: (_, item) => <Amount value={item.common + (memberTotals.get(item.id) ?? 0)} />,
           },
           {
             title: "状态",

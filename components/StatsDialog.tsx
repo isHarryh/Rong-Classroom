@@ -10,10 +10,19 @@ import { LoadError } from "@/components/LoadError";
 const Column = dynamic(() => import("@ant-design/plots").then(mod => mod.Column), { ssr: false });
 
 type Period = "all" | "month" | "week";
-type GroupStat = { id: string | null; name: string; total: number; average: number; students: number };
+type GroupStat = { id: string | null; name: string; total: number; common: number; average: number; students: number };
 type StarItem = { id: string; name: string; value: number };
 type ProgressItem = StarItem & { rate: number | null };
 type ReasonItem = { name: string; value: number };
+type StudentDetail = {
+  id: string;
+  name: string;
+  groupName: string;
+  income: number;
+  deduction: number;
+  change: number;
+  balance: number;
+};
 type Stats = {
   period: Period;
   label: string;
@@ -23,10 +32,12 @@ type Stats = {
   stars: StarItem[];
   progress: ProgressItem[] | null;
   reasons: { positive: ReasonItem[]; negative: ReasonItem[] };
+  studentDetails: StudentDetail[];
 };
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
 const signed = (value: number) => `${value > 0 ? "+" : ""}${value}`;
+const amountClass = (value: number) => (value > 0 ? "balance-positive" : value < 0 ? "balance-negative" : "muted");
 const rateText = (rate: number | null) =>
   rate === null ? "新增" : `${rate >= 0 ? "↑" : "↓"} ${(Math.abs(rate) * 100).toFixed(1)}%`;
 const chartLabel = () => ({ text: "value", position: "top", dy: -14, fill: "#1f2d2b", fontSize: 11 });
@@ -133,10 +144,11 @@ export function StatsDialog({ open, onClose }: { open: boolean; onClose: () => v
   }, [stats, metric]);
   const groupChart = useMemo(() => {
     if (!stats) return [];
-    return stats.groups.map(group => ({
-      name: group.name,
-      value: metric === "total" ? group.total : round1(group.average),
-    }));
+    if (metric === "average") return stats.groups.map(group => ({ name: group.name, value: round1(group.average) }));
+    return stats.groups.flatMap(group => [
+      { name: group.name, category: "共同货币", value: group.common },
+      { name: group.name, category: "个人货币", value: group.total - group.common },
+    ]);
   }, [stats, metric]);
   const starTitle = period === "all" ? "累计之星" : period === "month" ? "每月之星" : "每周之星";
   return (
@@ -164,12 +176,14 @@ export function StatsDialog({ open, onClose }: { open: boolean; onClose: () => v
         {period !== "all" && (
           <div className="stats-period-nav">
             <Button
+              type="primary"
               icon={<ChevronLeft size={14} />}
               disabled={!stats?.prevAnchor}
               onClick={() => stats?.prevAnchor && setAnchor(stats.prevAnchor)}
             />
             <b>{stats?.label ?? ""}</b>
             <Button
+              type="primary"
               icon={<ChevronRight size={14} />}
               disabled={!stats?.nextAnchor}
               onClick={() => stats?.nextAnchor && setAnchor(stats.nextAnchor)}
@@ -203,13 +217,23 @@ export function StatsDialog({ open, onClose }: { open: boolean; onClose: () => v
                     />
                   </div>
                   <Column
+                    key={metric}
                     data={groupChart}
                     xField="name"
                     yField="value"
                     height={240}
-                    color="#176b5d"
-                    label={chartLabel()}
-                    tooltip={chartTooltip(metric === "total" ? "总分" : "平均分")}
+                    {...(metric === "total"
+                      ? {
+                          colorField: "category",
+                          stack: true,
+                          scale: { color: { domain: ["共同货币", "个人货币"], range: ["#176b5d", "#8fd0b8"] } },
+                          label: false,
+                        }
+                      : {
+                          style: { fill: "#176b5d" },
+                          label: chartLabel(),
+                          tooltip: chartTooltip("平均分"),
+                        })}
                   />
                   <Table
                     size="small"
@@ -219,6 +243,7 @@ export function StatsDialog({ open, onClose }: { open: boolean; onClose: () => v
                     columns={[
                       { title: "小组", dataIndex: "name", render: value => <b>{value}</b> },
                       { title: "人数", dataIndex: "students", align: "right" },
+                      { title: "共同货币", dataIndex: "common", align: "right" },
                       { title: "总分", dataIndex: "total", align: "right" },
                       { title: "总分排行", dataIndex: "totalRank", align: "right" },
                       {
@@ -278,6 +303,60 @@ export function StatsDialog({ open, onClose }: { open: boolean; onClose: () => v
                     </>
                   )}
                 </>
+              ),
+            },
+            {
+              key: "details",
+              label: "个人明细表",
+              children: (
+                <Table
+                  size="small"
+                  rowKey="id"
+                  dataSource={stats.studentDetails}
+                  pagination={{ pageSize: 15, showSizeChanger: false, hideOnSinglePage: true }}
+                  columns={[
+                    {
+                      title: "姓名",
+                      dataIndex: "name",
+                      render: value => <b>{value}</b>,
+                      sorter: (a, b) => a.name.localeCompare(b.name, "zh-Hans-CN"),
+                    },
+                    {
+                      title: "小组",
+                      dataIndex: "groupName",
+                      sorter: (a, b) => a.groupName.localeCompare(b.groupName, "zh-Hans-CN"),
+                    },
+                    {
+                      title: "周期货币收入",
+                      dataIndex: "income",
+                      align: "right",
+                      render: value => <b className={amountClass(value)}>{signed(value)}</b>,
+                      sorter: (a, b) => a.income - b.income,
+                    },
+                    {
+                      title: "周期货币扣除",
+                      dataIndex: "deduction",
+                      align: "right",
+                      render: value => <b className={amountClass(value)}>{value}</b>,
+                      sorter: (a, b) => a.deduction - b.deduction,
+                    },
+                    {
+                      title: "周期货币变化",
+                      dataIndex: "change",
+                      align: "right",
+                      defaultSortOrder: "descend",
+                      render: value => <b className={amountClass(value)}>{signed(value)}</b>,
+                      sorter: (a, b) => a.change - b.change,
+                    },
+                    {
+                      title: "当前个人货币",
+                      dataIndex: "balance",
+                      align: "right",
+                      render: value => <b className={amountClass(value)}>{value}</b>,
+                      sorter: (a, b) => a.balance - b.balance,
+                    },
+                  ]}
+                />
               ),
             },
             {

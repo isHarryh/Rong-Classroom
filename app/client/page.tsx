@@ -49,7 +49,7 @@ type Reason = { id: string; name: string; parentId?: string | null };
 type Bootstrap = {
   client: { code: string };
   class: { id: string; name: string };
-  groups: { id: string; name: string; status: number }[];
+  groups: { id: string; name: string; status: number; common: number }[];
   students: Student[];
   reasons: Reason[];
   petEnabled: boolean;
@@ -64,7 +64,7 @@ export default function ClientPage() {
   const [unlockAnchor, setUnlockAnchor] = useState<string>();
   const [creditTarget, setCreditTarget] = useState<CreditTarget>();
   const [creditAmounts, setCreditAmounts] = useState<Record<string, number>>({});
-  const creditAmount = (key: string) => creditAmounts[key] ?? 1;
+  const creditAmount = (key: string) => creditAmounts[key] ?? 5;
   const setCreditAmount = (key: string) => (value: number) =>
     setCreditAmounts(current => ({ ...current, [key]: value }));
   const [celebration, setCelebration] = useState<CreditCelebrationEvent>();
@@ -99,15 +99,27 @@ export default function ClientPage() {
     source?: Bootstrap;
     deltas: Record<string, number>;
     growths: Record<string, number>;
-  }>({ deltas: {}, growths: {} });
+    groupDeltas: Record<string, number>;
+  }>({ deltas: {}, growths: {}, groupDeltas: {} });
   const data = useMemo(() => {
     if (!bootstrap) return undefined;
     const deltas = pending.source === bootstrap ? pending.deltas : {};
     const growths = pending.source === bootstrap ? pending.growths : {};
+    const groupDeltas = pending.source === bootstrap ? pending.groupDeltas : {};
     const overrides = groupOverrides.source === bootstrap ? groupOverrides.values : {};
-    if (!Object.keys(deltas).length && !Object.keys(growths).length && !Object.keys(overrides).length) return bootstrap;
+    if (
+      !Object.keys(deltas).length &&
+      !Object.keys(growths).length &&
+      !Object.keys(groupDeltas).length &&
+      !Object.keys(overrides).length
+    )
+      return bootstrap;
     return {
       ...bootstrap,
+      groups: bootstrap.groups.map(group => {
+        const delta = groupDeltas[group.id];
+        return delta === undefined ? group : { ...group, common: group.common + delta };
+      }),
       students: bootstrap.students.map(student => {
         const delta = deltas[student.id];
         const growthDelta = growths[student.id];
@@ -188,7 +200,9 @@ export default function ClientPage() {
     setSelected(current => (current.includes(id) ? current.filter(item => item !== id) : [id, ...current]));
   }
   function openCredit(key: string, direction: 1 | -1, ids: string[], label?: string) {
-    if (!ids.length) {
+    // Group entries carry a label even when the group has no members, because the
+    // common currency does not depend on membership.
+    if (!ids.length && !label) {
       message.info("尚未选择学生");
       return;
     }
@@ -275,7 +289,53 @@ export default function ClientPage() {
           deltas[id] = (deltas[id] || 0) + direction * amount;
           if (direction > 0) growths[id] = (growths[id] || 0) + amount;
         }
-        return { source: bootstrap, deltas, growths };
+        return { source: bootstrap, deltas, growths, groupDeltas: source ? current.groupDeltas : {} };
+      });
+      resetLockTimer();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 423) {
+        lock();
+        setUnlockAnchor("cta");
+        message.warning("解锁已过期，请重新解锁");
+        return;
+      }
+      notifyError(err, "提交失败");
+    } finally {
+      submitting.current = false;
+    }
+  }
+  async function submitGroupCredit(
+    group: { id: string; name: string },
+    direction: 1 | -1,
+    values: { amount: number; reasonId: string },
+    origin?: { x: number; y: number },
+  ) {
+    if (submitting.current) return;
+    submitting.current = true;
+    const amount = Number(values.amount);
+    try {
+      await api<{ count: number }>("/api/credits", {
+        method: "POST",
+        body: JSON.stringify({ groupId: group.id, delta: direction * amount, reasonId: values.reasonId }),
+      });
+      const key = ++celebrationSeq.current;
+      setCelebration({ key, direction, amount, count: 0, sub: "小组共同货币", label: group.name, origin });
+      clearTimeout(feedbackTimer.current);
+      feedbackTimer.current = setTimeout(() => {
+        setCelebration(undefined);
+        setChipEffects({});
+        setEvolvingPets({});
+      }, FEEDBACK_DURATION);
+      setPending(current => {
+        const source = current.source === bootstrap;
+        const groupDeltas = { ...(source ? current.groupDeltas : {}) };
+        groupDeltas[group.id] = (groupDeltas[group.id] ?? 0) + direction * amount;
+        return {
+          source: bootstrap,
+          deltas: source ? current.deltas : {},
+          growths: source ? current.growths : {},
+          groupDeltas,
+        };
       });
       resetLockTimer();
     } catch (err) {
@@ -544,6 +604,7 @@ export default function ClientPage() {
               setUnlockAnchor={setUnlockAnchor}
               setCreditTarget={setCreditTarget}
               submitCredit={(ids, direction, values, origin) => submitCredit(ids, direction, values, origin)}
+              onGroupCredit={submitGroupCredit}
               handleUnlocked={handleUnlocked}
               petMode={petModeOn}
               actionsHidden={modeTarget}

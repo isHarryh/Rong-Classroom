@@ -13,7 +13,8 @@ export type ClassItem = {
   groupCount?: number;
 };
 
-export type GroupItem = { id: string; name: string; classId?: string; status: number };
+// `common` is the group's own currency ledger; member balances live on students.
+export type GroupItem = { id: string; name: string; classId?: string; status: number; common: number };
 
 export type PetInfo = { species: string; stage: number; recruitedAt: number };
 export type PetThresholds = { stage2: number; stage3: number };
@@ -36,6 +37,7 @@ export type Student = {
 export type Reason = { id: string; name: string; parentId?: string | null; status: number };
 
 // Client (classroom device) shared shapes.
+export type CreditScope = "group" | "students";
 export type CreditValues = { amount: number; reasonId: string };
 export type CreditTarget = { key: string; direction: 1 | -1; ids: string[]; label?: string };
 export type ReasonStage = {

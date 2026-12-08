@@ -15,6 +15,23 @@ const STATUS_VALUES: number[] = [STATUS.DISABLED, STATUS.ENABLED, STATUS.DELETED
 
 export type Db = Database.Database;
 
+// Built through a helper so the migration can rebuild the table under a backup
+// name when the delta CHECK constraint needs to change.
+const creditRecordsDdl = (table: string) => `
+    CREATE TABLE IF NOT EXISTS ${table} (
+      id TEXT PRIMARY KEY,
+      student_id TEXT NOT NULL,
+      reason_id TEXT,
+      reason_name TEXT NOT NULL,
+      group_name TEXT NOT NULL,
+      delta INTEGER NOT NULL CHECK (delta != 0 AND (reason_id IS NULL OR delta BETWEEN -100 AND 100)),
+      client_id TEXT,
+      created_at INTEGER NOT NULL,
+      FOREIGN KEY (student_id) REFERENCES students(id),
+      FOREIGN KEY (reason_id) REFERENCES credit_reasons(id),
+      FOREIGN KEY (client_id) REFERENCES clients(id)
+    );`;
+
 export function parseStatus(input: unknown) {
   return typeof input === "number" && Number.isInteger(input) && STATUS_VALUES.includes(input) ? input : undefined;
 }
@@ -74,16 +91,16 @@ export function getDb(): Db {
       created_at INTEGER NOT NULL,
       FOREIGN KEY (parent_id) REFERENCES credit_reasons(id)
     );
-    CREATE TABLE IF NOT EXISTS credit_records (
+    ${creditRecordsDdl("credit_records")}
+    CREATE TABLE IF NOT EXISTS group_credit_records (
       id TEXT PRIMARY KEY,
-      student_id TEXT NOT NULL,
+      group_id TEXT NOT NULL,
       reason_id TEXT,
       reason_name TEXT NOT NULL,
-      group_name TEXT NOT NULL,
-      delta INTEGER NOT NULL CHECK (delta != 0 AND (reason_id IS NULL OR delta BETWEEN -10 AND 10)),
+      delta INTEGER NOT NULL CHECK (delta != 0 AND (reason_id IS NULL OR delta BETWEEN -100 AND 100)),
       client_id TEXT,
       created_at INTEGER NOT NULL,
-      FOREIGN KEY (student_id) REFERENCES students(id),
+      FOREIGN KEY (group_id) REFERENCES groups_table(id),
       FOREIGN KEY (reason_id) REFERENCES credit_reasons(id),
       FOREIGN KEY (client_id) REFERENCES clients(id)
     );
@@ -115,6 +132,7 @@ export function getDb(): Db {
     CREATE INDEX IF NOT EXISTS idx_records_created ON credit_records(created_at);
     CREATE INDEX IF NOT EXISTS idx_groups_class ON groups_table(class_id, sort_id);
     CREATE INDEX IF NOT EXISTS idx_reasons_parent ON credit_reasons(parent_id, sort_id);
+    CREATE INDEX IF NOT EXISTS idx_group_records_group ON group_credit_records(group_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_pets_student ON pets(student_id);
   `);
   migrate(connection);
@@ -131,6 +149,34 @@ function migrate(db: Db) {
     db.exec(`ALTER TABLE classes ADD COLUMN pet_stage2_at INTEGER NOT NULL DEFAULT ${DEFAULT_PET_STAGE2_AT}`);
   if (!columns.has("pet_stage3_at"))
     db.exec(`ALTER TABLE classes ADD COLUMN pet_stage3_at INTEGER NOT NULL DEFAULT ${DEFAULT_PET_STAGE3_AT}`);
+  // Older databases cap credit deltas at 10; rebuild the table to allow 100.
+  const recordsDdl = (
+    db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'credit_records'").get() as
+      { sql?: string } | undefined
+  )?.sql;
+  if (recordsDdl?.includes("BETWEEN -10 AND 10")) rebuildCreditRecords(db);
+}
+
+// SQLite cannot alter a CHECK constraint, so copy the table through a rebuild.
+// Foreign keys stay off for the swap; no other table references credit_records.
+function rebuildCreditRecords(db: Db) {
+  db.pragma("foreign_keys = OFF");
+  try {
+    db.transaction(() => {
+      db.exec("DROP TABLE IF EXISTS credit_records_rebuilt");
+      db.exec(creditRecordsDdl("credit_records_rebuilt"));
+      db.exec(
+        `INSERT INTO credit_records_rebuilt (id, student_id, reason_id, reason_name, group_name, delta, client_id, created_at)
+         SELECT id, student_id, reason_id, reason_name, group_name, delta, client_id, created_at FROM credit_records`,
+      );
+      db.exec("DROP TABLE credit_records");
+      db.exec("ALTER TABLE credit_records_rebuilt RENAME TO credit_records");
+      db.exec("CREATE INDEX IF NOT EXISTS idx_records_student ON credit_records(student_id, created_at)");
+      db.exec("CREATE INDEX IF NOT EXISTS idx_records_created ON credit_records(created_at)");
+    })();
+  } finally {
+    db.pragma("foreign_keys = ON");
+  }
 }
 
 function seed(db: Db) {
@@ -337,7 +383,9 @@ export function getClassBundle(db: Db, classId: string, includeDeleted = false, 
   }
   const groups = db
     .prepare(
-      `SELECT g.id, g.name, g.class_id AS classId, g.status FROM groups_table g WHERE g.class_id = ?${groupStatusClause} ORDER BY g.sort_id, g.created_at`,
+      `SELECT g.id, g.name, g.class_id AS classId, g.status,
+        COALESCE((SELECT SUM(delta) FROM group_credit_records r WHERE r.group_id = g.id), 0) AS common
+       FROM groups_table g WHERE g.class_id = ?${groupStatusClause} ORDER BY g.sort_id, g.created_at`,
     )
     .all(classId) as GroupItem[];
   return { students, groups, petEnabled, petThresholds };

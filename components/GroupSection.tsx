@@ -3,7 +3,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { Button } from "antd";
 import { Minus, Plus, UsersRound } from "lucide-react";
-import type { CreditTarget, ReasonStage, Student } from "@/lib/types";
+import type { CreditTarget, CreditValues, GroupItem, ReasonStage, Student } from "@/lib/types";
 import type { ChipEffect } from "@/components/StudentChip";
 import { CreditPopover, UnlockPopover } from "@/components/CreditPopovers";
 import { StudentChips } from "@/components/StudentChips";
@@ -30,6 +30,7 @@ export function GroupSection({
   setUnlockAnchor,
   setCreditTarget,
   submitCredit,
+  onGroupCredit,
   handleUnlocked,
   petMode = false,
   actionsHidden = false,
@@ -37,7 +38,7 @@ export function GroupSection({
   petAnimations = true,
   evolvingPets,
 }: {
-  group: { id: string; name: string };
+  group: GroupItem;
   students: Student[];
   selected: string[];
   setSelected: Dispatch<SetStateAction<string[]>>;
@@ -60,6 +61,12 @@ export function GroupSection({
     values: { amount: number; reasonId: string },
     origin?: { x: number; y: number },
   ) => void;
+  onGroupCredit: (
+    group: { id: string; name: string },
+    direction: 1 | -1,
+    values: CreditValues,
+    origin?: { x: number; y: number },
+  ) => void;
   handleUnlocked: () => void;
   petMode?: boolean;
   actionsHidden?: boolean;
@@ -69,6 +76,10 @@ export function GroupSection({
 }) {
   const groupIds = students.map(student => student.id);
   const groupSelected = students.length > 0 && students.every(student => selected.includes(student.id));
+  const memberTotal = students.reduce((sum, student) => sum + student.balance, 0);
+  const groupTotal = group.common + memberTotal;
+  const signedText = (value: number) => `${value > 0 ? "+" : ""}${value}`;
+  const signedClass = (value: number) => (value > 0 ? "balance-positive" : value < 0 ? "balance-negative" : "muted");
   const plusButton = (
     <Button
       size="small"
@@ -119,11 +130,13 @@ export function GroupSection({
               placement="bottomRight"
               stages={reasonStages}
               amount={creditAmount("group-1")}
+              groupName={group.name}
               onAmountChange={setCreditAmount("group-1")}
               onActivity={resetLockTimer}
               target={creditTarget}
               onClose={() => setCreditTarget(undefined)}
               onSubmit={(values, origin) => submitCredit(groupIds, 1, values, origin)}
+              onGroupSubmit={(values, origin) => onGroupCredit(group, 1, values, origin)}
             >
               {plusButton}
             </CreditPopover>
@@ -134,13 +147,12 @@ export function GroupSection({
               unlock={unlock}
               onUnlocked={() => {
                 handleUnlocked();
-                if (groupIds.length)
-                  setCreditTarget({
-                    key: `group-${group.id}-1`,
-                    direction: 1,
-                    ids: groupIds,
-                    label: group.name,
-                  });
+                setCreditTarget({
+                  key: `group-${group.id}-1`,
+                  direction: 1,
+                  ids: groupIds,
+                  label: group.name,
+                });
               }}
               onClose={() => setUnlockAnchor(undefined)}
             >
@@ -155,11 +167,13 @@ export function GroupSection({
               placement="bottomRight"
               stages={reasonStages}
               amount={creditAmount("group--1")}
+              groupName={group.name}
               onAmountChange={setCreditAmount("group--1")}
               onActivity={resetLockTimer}
               target={creditTarget}
               onClose={() => setCreditTarget(undefined)}
               onSubmit={(values, origin) => submitCredit(groupIds, -1, values, origin)}
+              onGroupSubmit={(values, origin) => onGroupCredit(group, -1, values, origin)}
             >
               {minusButton}
             </CreditPopover>
@@ -170,13 +184,12 @@ export function GroupSection({
               unlock={unlock}
               onUnlocked={() => {
                 handleUnlocked();
-                if (groupIds.length)
-                  setCreditTarget({
-                    key: `group-${group.id}--1`,
-                    direction: -1,
-                    ids: groupIds,
-                    label: group.name,
-                  });
+                setCreditTarget({
+                  key: `group-${group.id}--1`,
+                  direction: -1,
+                  ids: groupIds,
+                  label: group.name,
+                });
               }}
               onClose={() => setUnlockAnchor(undefined)}
             >
@@ -184,6 +197,17 @@ export function GroupSection({
             </UnlockPopover>
           )}
         </div>
+      </div>
+      <div className="group-currency">
+        <span>
+          共同货币 <b className={signedClass(group.common)}>{signedText(group.common)}</b>
+        </span>
+        <span>
+          组员合计 <b className={signedClass(memberTotal)}>{signedText(memberTotal)}</b>
+        </span>
+        <span>
+          小组总计 <b className={signedClass(groupTotal)}>{signedText(groupTotal)}</b>
+        </span>
       </div>
       <StudentChips
         students={students}

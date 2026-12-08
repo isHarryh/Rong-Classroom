@@ -332,6 +332,7 @@ export default function ClassDetailPage({ params }: { params: Promise<{ id: stri
         {tab === "groups" && (
           <GroupsTab
             groups={bundle.groups}
+            students={bundle.students}
             groupModal={groupModal}
             showDeleted={showDeleted}
             setShowDeleted={setShowDeleted}
