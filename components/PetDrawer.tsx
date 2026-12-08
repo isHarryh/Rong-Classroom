@@ -32,7 +32,13 @@ export function PetDrawer({
   const canChange = !pet || student?.canChangeToday !== false;
   const actionLabel = pet ? (canChange ? "更换宠物" : "今日已更换，明天可再更换") : "选择宠物";
   return (
-    <Drawer title={student ? `${student.name} 的宠物` : "宠物"} width={420} open={Boolean(student)} onClose={onClose}>
+    <Drawer
+      title={student ? `${student.name} 的宠物` : "宠物"}
+      size={420}
+      open={Boolean(student)}
+      mask={false}
+      onClose={onClose}
+    >
       {student && (
         <div className="pet-drawer">
           <div className="pet-drawer-hero">

@@ -92,7 +92,7 @@ export function StudentsTab({
           {
             title: "余额",
             dataIndex: "balance",
-            render: value => <b className={value >= 0 ? "balance-positive" : "balance-negative"}>{value} 榕币</b>,
+            render: value => <b className={value >= 0 ? "balance-positive" : "balance-negative"}>{value} 货币</b>,
           },
           {
             title: "宠物",

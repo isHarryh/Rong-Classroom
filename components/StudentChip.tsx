@@ -72,7 +72,7 @@ export function StudentChip({
         className={`chip-content ${effect ? (effect.direction > 0 ? "chip-bump" : "chip-shake") : ""}`}
       >
         <span>{name}</span>
-        <span className="coin">{display} 榕币</span>
+        <span className="coin">{display} 货币</span>
       </span>
       {effect && (
         <span
